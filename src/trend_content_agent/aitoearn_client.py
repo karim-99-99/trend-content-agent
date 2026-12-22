@@ -103,7 +103,7 @@ class AiToEarnClient:
         media_urls: list[str] | None = None,
         dry_run: bool | None = None,
     ) -> PublishResult:
-        """Create a multi-platform publish flow (FB + IG for backpack niche).
+        """Create a multi-platform publish flow (Facebook, Instagram, TikTok).
 
         ``content.media[].url`` must be publicly reachable when not dry-running.
         ``items[].accountId`` must come from ``list_accounts``.
@@ -269,8 +269,32 @@ class AiToEarnClient:
                         "overrides": {"body": caption},
                     }
                 )
+            elif channel == "tiktok":
+                # Schema: https://docs.aitoearn.ai/openapi/zh/aitoearn.openapi.json
+                # TikTok live publish typically needs video (or photo) media URLs.
+                items.append(
+                    {
+                        "platform": "tiktok",
+                        "accountId": account_id or "REPLACE_WITH_TIKTOK_ACCOUNT_ID",
+                        "option": {
+                            "privacy_level": "PUBLIC_TO_EVERYONE",
+                            "disable_duet": False,
+                            "disable_stitch": False,
+                            "disable_comment": False,
+                            "brand_organic_toggle": True,
+                            "is_aigc": True,
+                            "source": "PULL_FROM_URL",
+                        },
+                        "overrides": {
+                            "title": outline.hook[:100],
+                            "body": caption,
+                        },
+                    }
+                )
         if not items:
-            raise ValueError("No supported channels in request (expected facebook and/or instagram)")
+            raise ValueError(
+                "No supported channels in request (expected facebook, instagram, and/or tiktok)"
+            )
         return items
 
     def _account_id_for(self, channel: str) -> str:
@@ -278,4 +302,6 @@ class AiToEarnClient:
             return self.settings.aitoearn_facebook_account_id.strip()
         if channel == "instagram":
             return self.settings.aitoearn_instagram_account_id.strip()
+        if channel == "tiktok":
+            return self.settings.aitoearn_tiktok_account_id.strip()
         return ""

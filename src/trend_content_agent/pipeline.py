@@ -12,6 +12,7 @@ from .draft import draft_outlines
 from .hooks import rank_hooks
 from .models import PublishResult, RunReport, TrendItem
 from .monid_client import MonidClient
+from .qwen_client import QwenClient
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,11 @@ def run_pipeline(
     notes: list[str] = []
     trends: list[TrendItem] = []
 
-    with MonidClient(settings) as monid, AiToEarnClient(settings) as aitoearn:
+    with (
+        MonidClient(settings) as monid,
+        AiToEarnClient(settings) as aitoearn,
+        QwenClient(settings) as qwen,
+    ):
         if not monid.configured:
             notes.append(
                 "MONID_API_KEY missing — discovery returned no live trends. "
@@ -45,6 +50,20 @@ def run_pipeline(
             )
         if settings.dry_run:
             notes.append("DRY_RUN=true — AiToEarn write calls are not sent.")
+
+        llm: QwenClient | None = None
+        if settings.llm_enabled:
+            ping = qwen.ping()
+            if ping.get("ok"):
+                llm = qwen
+                notes.append(f"Local Qwen ready: {settings.ollama_model} @ {settings.ollama_base_url}")
+            else:
+                notes.append(
+                    f"Local Qwen unavailable ({ping.get('error')}). "
+                    "Using template drafts. qwen2.5:7b is a model name, not an API key."
+                )
+        else:
+            notes.append("LLM_ENABLED=false — using template drafts.")
 
         # 1) Discover
         for query in settings.queries:
@@ -80,7 +99,7 @@ def run_pipeline(
 
         # 2) Score hooks + draft outlines
         hooks = rank_hooks(trends, top_n=settings.top_hooks)
-        outlines = draft_outlines(hooks, channels=list(settings.channels))
+        outlines = draft_outlines(hooks, channels=list(settings.channels), llm=llm)
 
         if not outlines:
             # Offline-friendly sample so the loop is demonstrable without keys.
@@ -104,7 +123,7 @@ def run_pipeline(
                 top_comments=["link please", "what size for a 16 inch laptop?"],
             )
             hooks = [score_hook(sample)]
-            outlines = draft_outlines(hooks, channels=list(settings.channels))
+            outlines = draft_outlines(hooks, channels=list(settings.channels), llm=llm)
             notes.append(
                 "No live Monid results — generated one sample outline so draft/publish "
                 "plumbing can be verified in dry-run."

@@ -9,7 +9,8 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-Channel = Literal["facebook", "instagram"]
+Channel = Literal["facebook", "instagram", "tiktok"]
+SUPPORTED_CHANNELS: tuple[Channel, ...] = ("facebook", "instagram", "tiktok")
 
 
 class Settings(BaseSettings):
@@ -43,13 +44,28 @@ class Settings(BaseSettings):
         default="",
         validation_alias="AITOEARN_INSTAGRAM_ACCOUNT_ID",
     )
+    aitoearn_tiktok_account_id: str = Field(
+        default="",
+        validation_alias="AITOEARN_TIKTOK_ACCOUNT_ID",
+    )
+
+    # Local Qwen via Ollama — this is a model name, not an API key.
+    # Install: https://ollama.com  then: ollama pull qwen2.5:7b
+    ollama_base_url: str = Field(
+        default="http://127.0.0.1:11434",
+        validation_alias="OLLAMA_BASE_URL",
+    )
+    ollama_model: str = Field(default="qwen2.5:7b", validation_alias="OLLAMA_MODEL")
+    llm_enabled: bool = Field(default=True, validation_alias="LLM_ENABLED")
 
     niche_prompt: str = Field(
-        default="men's backpack branding and sales content for Facebook and Instagram",
+        default=(
+            "men's backpack branding and sales content for Facebook, Instagram, and TikTok"
+        ),
         validation_alias="NICHE_PROMPT",
     )
     content_channels: str = Field(
-        default="facebook,instagram",
+        default="facebook,instagram,tiktok",
         validation_alias="CONTENT_CHANNELS",
     )
     search_queries: str = Field(
@@ -75,9 +91,9 @@ class Settings(BaseSettings):
         raw = [c.strip().lower() for c in self.content_channels.split(",") if c.strip()]
         allowed: list[Channel] = []
         for c in raw:
-            if c in ("facebook", "instagram"):
+            if c in SUPPORTED_CHANNELS:
                 allowed.append(c)  # type: ignore[arg-type]
-        return allowed or ["facebook", "instagram"]
+        return allowed or ["facebook", "instagram", "tiktok"]
 
     @property
     def queries(self) -> list[str]:
