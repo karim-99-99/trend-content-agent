@@ -1,15 +1,18 @@
 # Trend → Content Agent
 
-Small Python service that turns niche trend research into Facebook & Instagram posts for **men's backpack branding and sales**.
+Small Python service that turns niche trend research into Facebook, Instagram, and TikTok posts for **men's backpack branding and sales**.
 
 **Product split**
 
 | Step | Tool | Role |
 |------|------|------|
 | Discover | [Monid Free Social API](https://monid.ai/lp/free-social-api) | Search + transcripts + comments (TikTok / YouTube / Reddit) |
-| Ship | [AiToEarn International](https://aitoearn.ai) | Create → schedule/publish → engage on FB & IG |
+| Draft | Local **Qwen** (`qwen2.5:7b` via Ollama) | Rewrite hooks/captions on your machine |
+| Ship | [AiToEarn International](https://aitoearn.ai) | Create → schedule/publish → engage on FB, IG, and TikTok |
 
 > **Site lock:** this project uses **AiToEarn international** (`https://aitoearn.ai`), **not** the China site (`https://aitoearn.cn`).
+
+> **Qwen is not an API key.** `qwen2.5:7b` is the local model name. Monid and AiToEarn still need their own keys to search and publish.
 
 References:
 
@@ -17,6 +20,7 @@ References:
 - AiToEarn docs / API key: https://docs.aitoearn.ai/en/use/api-key.md
 - Monid Free Social: https://monid.ai/lp/free-social-api?utm_source=freeapi.so
 - Monid API: https://monid.ai/docs/api/overview
+- Ollama: https://ollama.com
 
 ---
 
@@ -25,19 +29,21 @@ References:
 | Setting | Default |
 |---------|---------|
 | Niche | Men's backpack branding + selling |
-| Channels | `facebook`, `instagram` |
+| Channels | `facebook`, `instagram`, `tiktok` |
+| Draft model | `qwen2.5:7b` on `http://127.0.0.1:11434` |
 | Seed queries | `men's backpack`, `backpack for men`, `everyday carry backpack`, `travel backpack men` |
 
-Override via `.env` (`NICHE_PROMPT`, `CONTENT_CHANNELS`, `SEARCH_QUERIES`).
+Override via `.env` (`NICHE_PROMPT`, `CONTENT_CHANNELS`, `SEARCH_QUERIES`, `OLLAMA_MODEL`).
 
 ---
 
 ## Flow
 
 ```text
-user/niche → Monid (search + transcripts + comments)
-         → score top hooks + draft outline
-         → AiToEarn (create → schedule/publish → engage stub)
+user/niche → Monid (search + transcripts + comments, TikTok included)
+         → score top hooks
+         → local Qwen 2.5 7B rewrites the draft (falls back to templates if Ollama is down)
+         → AiToEarn (create → schedule/publish to FB + IG + TikTok → engage stub)
          → markdown report
 ```
 
@@ -54,8 +60,18 @@ source .venv/bin/activate
 pip install -e .
 
 cp .env.example .env
-# edit .env — add real keys (never commit .env)
+# edit .env — add Monid + AiToEarn keys (never commit .env)
 ```
+
+### Local Qwen (your device)
+
+```bash
+# Install Ollama from https://ollama.com, then:
+ollama pull qwen2.5:7b
+ollama serve
+```
+
+Leave Ollama running while you draft. The agent calls `http://127.0.0.1:11434`.
 
 ### Required env vars
 
@@ -65,6 +81,7 @@ cp .env.example .env
 | `AITOEARN_API_KEY` | https://aitoearn.ai → Developer → API Keys (`X-Api-Key`) |
 | `AITOEARN_FACEBOOK_ACCOUNT_ID` | `GET https://aitoearn.ai/api/v2/channels/accounts` after authorizing FB |
 | `AITOEARN_INSTAGRAM_ACCOUNT_ID` | Same accounts list after authorizing IG |
+| `AITOEARN_TIKTOK_ACCOUNT_ID` | Same accounts list after authorizing TikTok |
 
 Optional:
 
@@ -73,6 +90,9 @@ Optional:
 | `MONID_BASE_URL` | Default `https://api.monid.ai` |
 | `MONID_FREE_PROVIDER` | Default `free` — **confirm** via Monid `POST /v1/discover` with `tags: ["free"]` |
 | `AITOEARN_BASE_URL` | Must stay on `https://aitoearn.ai` |
+| `OLLAMA_BASE_URL` | Default `http://127.0.0.1:11434` |
+| `OLLAMA_MODEL` | Default `qwen2.5:7b` |
+| `LLM_ENABLED` | `true` (default). Set `false` to skip Qwen and use templates |
 | `DRY_RUN` | `true` (default) skips live AiToEarn writes |
 | `TOP_HOOKS` | How many scored hooks to draft (default `5`) |
 
@@ -103,6 +123,8 @@ trend-content-agent run --live --schedule-minutes 60
 
 Reports are written under `reports/report-*.md`.
 
+TikTok live posts usually need a **video** (or photo) URL that AiToEarn/TikTok can fetch. Dry-run still builds the TikTok payload without uploading media.
+
 ---
 
 ## Project layout
@@ -112,7 +134,8 @@ src/trend_content_agent/
   config.py           # env-backed settings
   monid_client.py     # Monid discover / inspect / run + Free Social helpers
   hooks.py            # hook scoring for backpack niche
-  draft.py            # FB/IG outline builder
+  qwen_client.py      # local Ollama / Qwen rewrite
+  draft.py            # FB/IG/TikTok outline builder
   aitoearn_client.py  # international create / schedule / publish / engage stub
   pipeline.py         # discover → draft → publish → report
   cli.py              # Typer CLI
@@ -136,6 +159,13 @@ main.py
 
 Without a live key this scaffold cannot confirm the exact `provider` slug or input JSON schema. After you add a key, run discover with `tags: ["free"]` and `inspect` each endpoint, then set `MONID_FREE_PROVIDER` if needed.
 
+### Local Qwen / Ollama
+
+- No API key
+- `GET /api/tags` to confirm the model is pulled
+- `POST /api/chat` with `model=qwen2.5:7b`
+- If Ollama is not running, drafts fall back to templates and the report says so
+
 ### AiToEarn (international)
 
 - Auth: `X-Api-Key: <AITOEARN_API_KEY>`
@@ -144,6 +174,7 @@ Without a live key this scaffold cannot confirm the exact `provider` slug or inp
 - Publish now: `POST /api/v2/channels/publish/tasks/{taskId}/publish-now`
 - Reschedule: `PATCH /api/v2/channels/publish/tasks/{taskId}/publish-at`
 - Accounts: `GET /api/v2/channels/accounts`
+- TikTok item uses platform `tiktok` and options from the public OpenAPI (`privacy_level`, duet/stitch/comment flags, `is_aigc`, `source`)
 
 **Engage:** product engage (smart replies / comment mining) is available via AiToEarn MCP / browser extension. The public OpenAPI used for this scaffold has **no** comment/engage REST routes, so `engage()` is an explicit stub that documents the gap.
 

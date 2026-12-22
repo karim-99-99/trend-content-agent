@@ -15,7 +15,7 @@ from .pipeline import run_pipeline
 
 app = typer.Typer(
     name="trend-content-agent",
-    help="Monid discovers trends → draft hooks → AiToEarn (aitoearn.ai) publishes to FB/IG.",
+    help="Monid discovers trends → local Qwen drafts → AiToEarn publishes to FB/IG/TikTok.",
     add_completion=False,
 )
 console = Console()
@@ -97,12 +97,25 @@ def check_config_cmd() -> None:
         ("AITOEARN_BASE_URL", settings.aitoearn_base_url),
         ("AITOEARN_FACEBOOK_ACCOUNT_ID", "set" if settings.aitoearn_facebook_account_id else "MISSING"),
         ("AITOEARN_INSTAGRAM_ACCOUNT_ID", "set" if settings.aitoearn_instagram_account_id else "MISSING"),
+        ("AITOEARN_TIKTOK_ACCOUNT_ID", "set" if settings.aitoearn_tiktok_account_id else "MISSING"),
+        ("OLLAMA_BASE_URL", settings.ollama_base_url),
+        ("OLLAMA_MODEL", settings.ollama_model),
+        ("LLM_ENABLED", str(settings.llm_enabled)),
         ("NICHE_PROMPT", settings.niche_prompt),
         ("CONTENT_CHANNELS", ",".join(settings.channels)),
         ("DRY_RUN", str(settings.dry_run)),
     ]
     for key, value in rows:
         console.print(f"{key}: {value}")
+
+    from .qwen_client import QwenClient
+
+    with QwenClient(settings) as qwen:
+        ping = qwen.ping()
+    if ping.get("ok"):
+        console.print(f"OLLAMA_STATUS: ready ({settings.ollama_model})")
+    else:
+        console.print(f"OLLAMA_STATUS: {ping.get('error')}")
 
 
 if __name__ == "__main__":

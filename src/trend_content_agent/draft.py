@@ -1,8 +1,9 @@
-"""Turn scored hooks into FB/IG outlines for men's backpack branding + sales."""
+"""Turn scored hooks into FB/IG/TikTok outlines for men's backpack branding + sales."""
 
 from __future__ import annotations
 
 from .models import ContentOutline, ScoredHook
+from .qwen_client import QwenClient
 
 DEFAULT_HASHTAGS = [
     "MensBackpack",
@@ -11,6 +12,7 @@ DEFAULT_HASHTAGS = [
     "MensStyle",
     "WorkBag",
     "TravelBackpack",
+    "TikTokMadeMeBuyIt",
 ]
 
 
@@ -27,15 +29,26 @@ def draft_outline(hook: ScoredHook, *, channels: list[str]) -> ContentOutline:
         angle=angle,
         body=body,
         cta=cta,
-        hashtags=DEFAULT_HASHTAGS[:6],
+        hashtags=DEFAULT_HASHTAGS[:7],
         channels=list(channels),
         source_url=trend.url,
         source_score=hook.score,
     )
 
 
-def draft_outlines(hooks: list[ScoredHook], *, channels: list[str]) -> list[ContentOutline]:
-    return [draft_outline(h, channels=channels) for h in hooks]
+def draft_outlines(
+    hooks: list[ScoredHook],
+    *,
+    channels: list[str],
+    llm: QwenClient | None = None,
+) -> list[ContentOutline]:
+    outlines: list[ContentOutline] = []
+    for hook in hooks:
+        outline = draft_outline(hook, channels=channels)
+        if llm is not None:
+            outline = llm.rewrite_outline(hook, outline)
+        outlines.append(outline)
+    return outlines
 
 
 def _angle_from_reasons(reasons: list[str]) -> str:

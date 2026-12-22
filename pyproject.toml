@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "trend-content-agent"
 version = "0.1.0"
-description = "Trend → Content Agent: Monid discovers hooks; AiToEarn (international) drafts, schedules, and publishes for men's backpack branding on Facebook & Instagram."
+description = "Trend → Content Agent: Monid discovers hooks; local Qwen drafts; AiToEarn (international) publishes men's backpack branding to Facebook, Instagram, and TikTok."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
